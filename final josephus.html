@@ -1,0 +1,207 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html>
+<head>
+  <title>Josephus Problem Animation with Sword and Figures</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
+  <style>
+    body { text-align: center; font-family: Arial, sans-serif; }
+    #controls { margin: 20px; }
+	#status {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%); /* Centers vertically by offsetting half the element's height */
+    font-size: 40px; /* Larger text, as per your first question */
+    margin: 10px; /* Optional: adds spacing from the left edge */
+}
+    canvas { display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <label for="numPrisoners">Number of Prisoners (n): </label>
+    <input type="number" id="numPrisoners" value="7" min="1">
+	<label for="speedq">Speed (1-60, slow is 30. medium is like 50. for fast forward use 59 or 60): </label>
+    <input type="number" id="speedq" value="30" min="1">
+    <label for="stepSize">Step Size (k=2): </label>
+    <input type="number" id="stepSize" value="2" min="1">
+    <button onclick="startAnimation()">Start Animation</button>
+    <p id="status">Enter values and click Start</p>
+  </div>
+  <script>
+    let prisoners = [];
+    let n, k;
+    let index = 0;
+    let previousIndex = 0;
+    let stepCount = 0;
+    let animating = false;
+    let lastPrisoner = null;
+    let frameDelay = 0;
+    const delayFrames = 30; // Frames to pause at each step 1 - 60 // 30
+    let swordAngle = 0; // For sword swing animation
+
+    function setup() {
+      createCanvas(600, 600);
+      textAlign(CENTER, CENTER);
+      noLoop(); // Start paused
+    }
+
+    function startAnimation() {
+      n = int(document.getElementById("numPrisoners").value);
+	  speedq = 61 - int(document.getElementById("speedq").value);
+      k = int(document.getElementById("stepSize").value);
+      if (n < 1 || k < 1) {
+        document.getElementById("status").innerText = "Please enter valid numbers (n, k ≥ 1)";
+        return;
+      }
+      prisoners = Array.from({ length: n }, (_, i) => ({
+        id: i + 1,
+        eliminated: false
+      }));
+      index = 0;
+      previousIndex = n - 1; // Initial, but won't be used immediately
+      stepCount = 0;
+      animating = true;
+      lastPrisoner = null;
+      frameDelay = 0;
+      swordAngle = 0;
+      document.getElementById("status").innerText = "Animation running...";
+      loop();
+    }
+
+    function drawPrisoner(x, y, fillColor, rotation, showSword, swordAngle, id) {
+      push();
+      translate(x, y);
+      rotate(rotation);
+      fill(fillColor);
+	  // Arms
+      line(-15, 0, 15, 0);
+	  // Body
+      rectMode(CENTER);
+      rect(0, 0, 10, 30);
+      // Head
+      ellipse(0, -15, 20, 20);
+      // Legs
+      line(5, 15, 8, 30);
+      line(-5, 15, -8, 30);
+      if (showSword) {
+        push();
+        translate(15, 0); // Right hand
+        rotate(swordAngle);
+        stroke(0);
+        strokeWeight(3);
+        line(0, 0, 20, 0); // Sword
+        pop();
+      }
+      pop();
+      // ID text without rotation
+      fill(0);
+      textSize(16);
+      text(id, x, y + 40);
+    }
+
+	function draw() {
+	  background(255);
+	  let activePrisoners = prisoners.filter(p => !p.eliminated);
+	  if (!animating || activePrisoners.length <= 1) {
+		if (activePrisoners.length === 1) {
+		  lastPrisoner = activePrisoners[0].id;
+		  document.getElementById("status").innerText = `Last prisoner: ${lastPrisoner}`;
+		}
+		noLoop();
+		animating = false;
+	  }
+
+	  // Draw circle of prisoners (existing code...)
+	  let radius = 200;
+	  let centerX = width / 2;
+	  let centerY = height / 2;
+	  prisoners.forEach((prisoner, i) => {
+		let thisAngle = (i / n) * TWO_PI - HALF_PI;
+		let thisX = centerX + radius * cos(thisAngle);
+		let thisY = centerY + radius * sin(thisAngle);
+		let rotation = thisAngle + PI - 1.58;
+		let fColor;
+		if (prisoner.eliminated) {
+		  fColor = color(150, 150, 150);
+		} else if (i === index && animating) {
+		  fColor = color(0, 128, 255);
+		} else {
+		  fColor = color(0, 128, 255);
+		}
+		let showSword = false;
+		if (animating && stepCount === k - 1 && activePrisoners.length > 1 && i === previousIndex) {
+		  let victimAngle = (index / n) * TWO_PI - HALF_PI;
+		  let victimX = centerX + radius * cos(victimAngle);
+		  let victimY = centerY + radius * sin(victimAngle);
+		  rotation = atan2(victimY - thisY, victimX - thisX);
+		  showSword = true;
+		}
+		drawPrisoner(thisX, thisY, fColor, rotation, showSword, swordAngle, prisoner.id);
+	  });
+
+	  // Update sword animation (existing code...)
+	  if (animating && stepCount === k - 1 && activePrisoners.length > 1) {
+		swordAngle += 0.1;
+		if (swordAngle > PI / 2) swordAngle = 0;
+	  }
+
+	  // Updated speed control logic
+	  if (animating && frameDelay >= speedq) {  // Use speedq instead of fixed delayFrames
+		stepCount++;
+		if (stepCount === k && activePrisoners.length > 1) {
+		  prisoners[index].eliminated = true;
+		  stepCount = 0;
+		  swordAngle = 0;
+		}
+		previousIndex = index;
+		do {
+		  index = (index + 1) % n;
+		} while (prisoners[index].eliminated && activePrisoners.length > 1);
+		frameDelay = 0;
+	  } else if (animating) {
+		frameDelay++;
+	  }
+	}
+  </script>
+</body>
+</html>
